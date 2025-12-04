@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aplikasi Menabung (AFLAH)</title>
+  <style>
+    :root{--bg:#0f4d9e;--card:#3ee3b1;--accent:#040e0b;--muted:#6b7280}
+    *{box-sizing:border-box;font-family:Inter,system-ui,Segoe UI,Roboto,Arial}
+    body {
+            background-image: url('https://i.imgur.com/8IuucQp.jpg');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;margin:0;background:var(--bg);color:#0f172a;padding:28px}
+    .container{max-width:900px;margin:0 auto}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .grid{display:grid;grid-template-columns:1fr 320px;gap:18px}
+    .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type=text], input[type=number]{width:100%;padding:10px;border-radius:8px;border:1px solid #e6edf3}
+    button{background:var(--accent);color:rgb(10, 168, 94);border:0;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+    .stats{display:flex;flex-direction:column;gap:10px}
+    .big{font-size:22px;font-weight:700}
+    .history-list{max-height:300px;overflow:auto;margin-top:8px}
+    .item{display:flex;justify-content:space-between;padding:8px;border-radius:8px;background:#fbfdff;margin-bottom:8px}
+    .controls{display:flex;gap:8px}
+    .progress-wrap{background:#0e7109;border-radius:12px;padding:8px}
+    .bar{height:16px;background:#e6eefc;border-radius:999px;overflow:hidden}
+    .bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#b4b9bc)}
+    .row{display:flex;gap:12px;align-items:center}
+    footer{margin-top:14px;text-align:center;color:var(--muted);font-size:13px}
+    .small-btn{background:transparent;border:1px solid #e6edf3;padding:8px;border-radius:8px;color:#334155}
+    @media(max-width:820px){.grid{grid-template-columns:1fr;}
+      .card{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Aplikasi Menabung — A.m.s</h1>
+      <div class="muted">ayo kita menabung <strong>karena menabung pangkal kaya</strong></div>
+    </header>
+
+    <div class="grid">
+      <main class="card">
+        <section>
+          <h3>Tambah Tabungan</h3>
+          <div style="margin-top:10px">
+            <label>Jumlah (Rp)</label>
+            <input id="inputJumlah" type="number" placeholder="Contoh: 50000" min="0" />
+          </div>
+
+          <div style="margin-top:10px">
+            <label>Keterangan (opsional)</label>
+            <input id="inputKeterangan" type="text" placeholder="Misal: Gaji, jajan, hadiah..." />
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="btnTambah">Tambahkan tabungan</button>
+            <button id="btnUndo" class="small-btn">Batalkan terakhir</button>
+            <button id="btnClear" class="small-btn">Hapus semua</button>
+          </div>
+        </section>
+
+        <hr style="margin:16px 0;border:none;border-top:1px solid #54eb81">
+
+        <section>
+          <h3>Riwayat Menabung</h3>
+          <div class="history-list card" id="history"></div>
+        </section>
+      </main>
+
+      <aside class="card">
+        <div class="stats">
+          <div>
+            <label>Total Tabungan</label>
+            <div class="big" id="total">Rp 0</div>
+            <div class="muted">Jumlah uang yang telah berhasi anda tabung</div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label>Target Tabungan anda (Rp)</label>
+            <input id="inputTarget" type="number" placeholder="Kosongkan jika tidak ada" />
+            <div style="margin-top:8px" class="progress-wrap">
+              <div class="row" style="justify-content:space-between"><div class="muted">Progres</div><div id="percent" class="muted">0%</div></div>
+              <div class="bar" style="margin-top:8px"><i id="barinner" style="width:0%"></i></div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label>Ekspor / Impor</label>
+            <div style="display:flex;gap:8px">
+              <button id="btnExport" class="small-btn">Ekspor </button>
+              <button id="btnImport" class="small-btn">Impor </button>
+              <input id="importFile" type="file" accept="application/json" style="display:none" />
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label>Opsi Lain</label>
+            <div class="controls">
+              <button id="btnFormat" class="small-btn">Reset Target</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer>Versi HTML — Simpan file ini lalu buka di browser. Data tersimpan di browser Anda.</footer>
+  </div>
+
+  <script>
+    // Simple helper
+    const q = (s) => document.querySelector(s);
+    const fmt = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
+
+    // State
+    const STORAGE_KEY = 'app_tabungan_v1';
+
+    function load(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return { total:0, riwayat: [], target: null };
+        return JSON.parse(raw);
+      }catch(e){
+        console.error(e); return { total:0, riwayat: [], target: null };
+      }
+    }
+
+    function save(state){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // Render
+    function render(){
+      const state = load();
+      q('#total').textContent = fmt(state.total);
+
+      // history
+      const h = q('#history'); h.innerHTML = '';
+      if(state.riwayat.length===0){ h.innerHTML = '<div class="muted">Belum ada riwayat menabung.</div>'; }
+      state.riwayat.slice().reverse().forEach((it, idx)=>{
+        const el = document.createElement('div'); el.className='item';
+        const left = document.createElement('div'); left.innerHTML = `<div style="font-weight:600">${fmt(it.jumlah)}</div><div class="muted" style="font-size:12px">${it.keterangan||''}</div>`;
+        const right = document.createElement('div'); right.innerHTML = `<div class="muted" style="font-size:12px">${it.tanggal}</div>`;
+        el.appendChild(left); el.appendChild(right);
+        h.appendChild(el);
+      });
+
+      // progress
+      const target = state.target || null;
+      q('#inputTarget').value = target || '';
+      const percent = target && target>0 ? Math.min(100, (state.total/target)*100) : 0;
+      q('#percent').textContent = Math.round(percent) + '%';
+      q('#barinner').style.width = percent + '%';
+    }
+
+    // Actions
+    q('#btnTambah').addEventListener('click', ()=>{
+      const jumlah = Number(q('#inputJumlah').value);
+      const keterangan = q('#inputKeterangan').value.trim();
+      if(!jumlah || jumlah<=0){ alert('Masukkan jumlah yang valid (>0)'); return; }
+
+      const state = load();
+      const now = new Date();
+      const tanggal = now.toLocaleString('id-ID');
+      state.riwayat.push({ jumlah: jumlah, keterangan: keterangan, tanggal: tanggal });
+      state.total = (Number(state.total) || 0) + jumlah;
+      save(state);
+      q('#inputJumlah').value=''; q('#inputKeterangan').value='';
+      render();
+    });
+
+    q('#btnUndo').addEventListener('click', ()=>{
+      const state = load();
+      if(state.riwayat.length===0){ alert('Tidak ada transaksi untuk dibatalkan'); return; }
+      const last = state.riwayat.pop();
+      state.total = Number(state.total) - Number(last.jumlah);
+      if(state.total<0) state.total=0;
+      save(state); render();
+    });
+
+    q('#btnClear').addEventListener('click', ()=>{
+      if(!confirm('Hapus semua data tabungan? Tindakan ini tidak dapat dibatalkan.')) return;
+      const state = { total:0, riwayat:[], target:null };
+      save(state); render();
+    });
+
+    q('#inputTarget').addEventListener('input', (e)=>{
+      const v = Number(e.target.value);
+      const state = load();
+      state.target = (v>0)? v : null;
+      save(state); render();
+    });
+
+    q('#btnExport').addEventListener('click', ()=>{
+      const state = load();
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'tabungan_export.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    q('#btnImport').addEventListener('click', ()=> q('#importFile').click());
+    q('#importFile').addEventListener('change', (ev)=>{
+      const f = ev.target.files[0]; if(!f) return;
+      const r = new FileReader(); r.onload = (e)=>{
+        try{ const parsed = JSON.parse(e.target.result); if(typeof parsed.total==='undefined' || !Array.isArray(parsed.riwayat)){ alert('File tidak sesuai. Pastikan format adalah ekspor dari aplikasi ini.'); return; }
+          save({ total: parsed.total, riwayat: parsed.riwayat, target: parsed.target || null }); render(); alert('Impor selesai.');
+        }catch(err){ alert('Gagal mengimpor: '+err.message); }
+      }; r.readAsText(f);
+    });
+
+    q('#btnFormat').addEventListener('click', ()=>{
+      q('#inputTarget').value=''; const state = load(); state.target = null; save(state); render();
+    });
+
+    // Init sample load
+    (function(){
+      // ensure structure exists
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) save({ total:0, riwayat:[], target:null });
+      render();
+    })();
+  </script>
+</body>
+</html>
